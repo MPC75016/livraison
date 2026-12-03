@@ -277,6 +277,8 @@ const PRESTATIONS = {
 const GENERIQUE = {titre:"Détail de la prestation", col:"Détail", qcol:"Quantité / détail", ph:"Choisissez d'abord la prestation", qph:"", rapides:[]};
 // Webhook Make : envoie le bon par mail (PDF joint), dans Notion (LIVRAISON TRANSPORT) et sur OneDrive
 const MAKE_WEBHOOK = "https://hook.eu1.make.com/hecbpej4t1ij7ndq37y9a25pmu51clcs";
+const COPIE_WEBHOOK = "https://hook.eu1.make.com/z32hicpfve7jstxfdnhocrc7angpd33u"; // copie du bon par mail (compte contact)
+const COPIE_MAIL = "suivi.controle.qualite@madyproclean.com";
 const NOTION_DB = "4226f5311d5381029af8d171f3556bd0";
 // Photos : nombre max par rubrique et taille max du ZIP (Make refuse les envois de plus de 5 Mo)
 const MAX_PHOTOS = 20;
@@ -559,6 +561,7 @@ ${data.infos?`<p><b>Observations :</b><br>${esc(data.infos)}</p>`:""}
 
   const okZip = !nbPhotos || payload.zip_base64;
   if (await envoyer(payload)) {
+    await envoyerCopie(payload);
     if (okZip) message("✓ Bon de réception envoyé ("+data.numero+")"+(nbPhotos?` avec ${nbPhotos} photo(s)`:"")+(data.mailclient?" – copie envoyée au client":""), true);
   } else {
     const garde = await mettreEnAttente(payload);
@@ -575,6 +578,17 @@ ${data.infos?`<p><b>Observations :</b><br>${esc(data.infos)}</p>`:""}
 }
 
 function blobVersBase64(blob){ return new Promise(r=>{ const f=new FileReader(); f.onload=()=>r(f.result.split(",")[1]); f.readAsDataURL(blob); }); }
+async function envoyerCopie(p){
+  try {
+    const b64u=b=>{const s=atob(b);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;};
+    const z=new JSZip(); if(p.pdf_base64) z.file(p.pdf_nom||(p.numero+".pdf"), b64u(p.pdf_base64)); if(p.zip_base64) z.file(p.zip_nom||"Photos.zip", b64u(p.zip_base64));
+    const fichier=await z.generateAsync({type:"base64",compression:"STORE"});
+    const nom=(p.pdf_nom||p.numero||"Bon").replace(/\.pdf$/i,"")+".zip";
+    const corps=`<div style="font-family:Arial,sans-serif;font-size:13px">${p.resume_html||""}<p>Pièce jointe : fichier .zip avec le bon signé (PDF)${p.zip_base64?" et les photos":""}.</p></div>`;
+    const r=await fetch(COPIE_WEBHOOK,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"bon",nom,fichier,dest:COPIE_MAIL,sujet:`Bon de réception ${p.numero} – ${p.prestation||""} – ${p.restaurant||""}`,corps})});
+    return r.ok;
+  } catch(e){ return false; }
+}
 async function envoyer(p){
   try { const r = await fetch(MAKE_WEBHOOK,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(p)}); return r.ok; }
   catch(e){ return false; }
@@ -591,12 +605,12 @@ async function renvoyerEnAttente(){
   try {
     // anciens bons gardés dans localStorage
     let l=[]; try { l=JSON.parse(localStorage.getItem("mp_bl_attente")||"[]"); } catch(e){}
-    if (l.length){ const reste=[]; for (const p of l){ if(!(await envoyer(p))) reste.push(p); } try { localStorage.setItem("mp_bl_attente",JSON.stringify(reste)); } catch(e){} }
+    if (l.length){ const reste=[]; for (const p of l){ if(!(await envoyer(p))) reste.push(p); else await envoyerCopie(p); } try { localStorage.setItem("mp_bl_attente",JSON.stringify(reste)); } catch(e){} }
     const db=await bdd();
     const items=await new Promise((res,rej)=>{ const out=[]; const tx=db.transaction("attente","readonly"); const cur=tx.objectStore("attente").openCursor();
       cur.onsuccess=()=>{ const c=cur.result; if(c){ out.push([c.key,c.value]); c.continue(); } else res(out); }; cur.onerror=()=>rej(cur.error); });
     for (const [k,p] of items){
-      if (await envoyer(p)) await new Promise(res=>{ const tx=db.transaction("attente","readwrite"); tx.objectStore("attente").delete(k); tx.oncomplete=res; tx.onerror=res; });
+      if (await envoyer(p) && (await envoyerCopie(p),true)) await new Promise(res=>{ const tx=db.transaction("attente","readwrite"); tx.objectStore("attente").delete(k); tx.oncomplete=res; tx.onerror=res; });
     }
   } catch(e){}
   envoiEnCours=false;
