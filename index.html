@@ -306,6 +306,7 @@ let sigCtx, dessin=false, signe=false, prestation = "";
   initSig();
   brancherPhotos("photosAvant","apercuAvant",()=>photosAvant);
   brancherPhotos("photosApres","apercuApres",()=>photosApres);
+  setTimeout(reprendreBrouillon, 0);
 })();
 
 function numeroBon(){ const d=new Date(), p=n=>String(n).padStart(2,"0"); return `BR-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
@@ -356,15 +357,53 @@ function brancherPhotos(inputId, apercuId, liste){
       try {
         const url = await reduireImage(f, 1600, 0.8);
         liste().push(url);
-        const im = document.createElement("img"); im.src = url; im.title="Toucher pour retirer";
-        im.onclick = () => { if (!confirm("Retirer cette photo ?")) return; const i=[...$(apercuId).children].indexOf(im); if(i>=0){ liste().splice(i,1); im.remove(); maj(); } };
-        $(apercuId).appendChild(im);
+        apercuPhoto(apercuId, liste, url, maj); brouillonPlusTard();
       } catch(err){ refusees++; }
       maj();
     }
     if (refusees) message(`${refusees} photo(s) non ajoutée(s) : ${MAX_PHOTOS} photos maximum par rubrique.`);
   });
 }
+function apercuPhoto(apercuId, liste, url, maj){
+  const im = document.createElement("img"); im.src = url; im.title="Toucher pour retirer";
+  im.onclick = () => { if (!confirm("Retirer cette photo ?")) return; const i=[...$(apercuId).children].indexOf(im); if(i>=0){ liste().splice(i,1); im.remove(); if(maj) maj(); brouillonPlusTard(); } };
+  $(apercuId).appendChild(im);
+}
+
+/* ---------- Brouillon automatique (texte, photos, signature) ----------
+   Enregistré sur le téléphone à chaque saisie : si l'appli plante ou si la page se ferme, tout est repris à la réouverture. */
+const BRO=(()=>{let p=null;const open=()=>p||(p=new Promise((res,rej)=>{try{const r=indexedDB.open("mp_bons_brouillon",1);r.onupgradeneeded=()=>r.result.createObjectStore("d");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}));
+  return{get:()=>open().then(db=>new Promise(res=>{const q=db.transaction("d").objectStore("d").get("cur");q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})).catch(()=>null),
+    put:v=>open().then(db=>new Promise(res=>{const t=db.transaction("d","readwrite");t.objectStore("d").put(v,"cur");t.oncomplete=()=>res(true);t.onerror=t.onabort=()=>res(false)})).catch(()=>false),
+    del:()=>open().then(db=>new Promise(res=>{const t=db.transaction("d","readwrite");t.objectStore("d").delete("cur");t.oncomplete=()=>res(true);t.onerror=()=>res(false)})).catch(()=>false)}})();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+const CHAMPS_BRO=["dest","adr","autreLib","date","hdebut","hfin","livreur","mailclient","infos","recep"];
+let broT=null, broActif=false;
+function etatBrouillon(){ const v={}; CHAMPS_BRO.forEach(i=>v[i]=$(i).value); const e=document.querySelector('input[name=etat]:checked');
+  return {ts:Date.now(), prestation, v, etat:e?e.value:"", articles:[...document.querySelectorAll(".art")].map(l=>({nom:l.querySelector(".nom").value, qte:l.querySelector(".qte").value})),
+    photosAvant:photosAvant.slice(), photosApres:photosApres.slice(), signature: signe ? $("sig").toDataURL("image/png") : null}; }
+function brouillonVide(b){ return !b || (!b.prestation && !(b.v&&(b.v.dest||b.v.infos||b.v.recep)) && !(b.articles||[]).some(a=>a.nom) && !(b.photosAvant||[]).length && !(b.photosApres||[]).length && !b.signature); }
+function sauverBrouillon(){ clearTimeout(broT); if(!broActif) return; const b=etatBrouillon(); if(brouillonVide(b)) BRO.del(); else BRO.put(b); }
+function brouillonPlusTard(){ clearTimeout(broT); broT=setTimeout(sauverBrouillon, 400); }
+async function reprendreBrouillon(){
+  const b = await BRO.get(); broActif = true;
+  if (brouillonVide(b)) return;
+  CHAMPS_BRO.forEach(i=>{ if(b.v && b.v[i]!=null) $(i).value=b.v[i]; });
+  if (b.prestation){ $("prestation").value=b.prestation; choisirPrestation(b.prestation); }
+  $("articles").innerHTML=""; (b.articles||[]).forEach(a=>ajouterArticle(a.nom,a.qte)); if(!document.querySelector(".art")) ajouterArticle();
+  if (b.etat){ const r=document.querySelector('input[name=etat][value="'+b.etat+'"]'); if(r) r.checked=true; }
+  photosAvant.length=0; photosApres.length=0; $("apercuAvant").innerHTML=""; $("apercuApres").innerHTML="";
+  const majInfo=(id,l)=>{ $(id).textContent = l.length ? `${l.length} photo${l.length>1?"s":""} / ${MAX_PHOTOS}` : ""; };
+  (b.photosAvant||[]).forEach(u=>{ photosAvant.push(u); apercuPhoto("apercuAvant",()=>photosAvant,u,()=>majInfo("infoAvant",photosAvant)); }); majInfo("infoAvant",photosAvant);
+  (b.photosApres||[]).forEach(u=>{ photosApres.push(u); apercuPhoto("apercuApres",()=>photosApres,u,()=>majInfo("infoApres",photosApres)); }); majInfo("infoApres",photosApres);
+  if (b.signature){ const im=new Image(); im.onload=()=>{ const c=$("sig"); sigCtx.save(); sigCtx.setTransform(1,0,0,1,0,0); sigCtx.drawImage(im,0,0,c.width,c.height); sigCtx.restore(); signe=true; }; im.src=b.signature; }
+  message("Bon en cours repris (saisie, photos et signature). Vérifiez puis envoyez, ou appuyez sur « Nouveau bon » pour repartir de zéro.", true);
+}
+document.addEventListener("input", brouillonPlusTard); document.addEventListener("change", brouillonPlusTard);
+document.addEventListener("click", e=>{ if(e.target.closest("#articles button, .chip")) brouillonPlusTard(); });
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="hidden") sauverBrouillon(); });
+window.addEventListener("pagehide", sauverBrouillon);
+
 // Réduit une image (fichier ou dataURL) : côté max en pixels + qualité JPEG
 function reduireImage(src, max, q){
   return new Promise((res, rej) => {
@@ -410,9 +449,9 @@ function initSig(){
   const pos=e=>{ const r=c.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; };
   c.addEventListener("pointerdown",e=>{ dessin=true; try{c.setPointerCapture(e.pointerId)}catch(_){} const [x,y]=pos(e); sigCtx.beginPath(); sigCtx.moveTo(x,y); });
   c.addEventListener("pointermove",e=>{ if(!dessin) return; const [x,y]=pos(e); sigCtx.lineTo(x,y); sigCtx.stroke(); signe=true; });
-  ["pointerup","pointercancel","pointerleave"].forEach(t=>c.addEventListener(t,()=>dessin=false));
+  ["pointerup","pointercancel","pointerleave"].forEach(t=>c.addEventListener(t,()=>{ if(dessin) brouillonPlusTard(); dessin=false; }));
 }
-function effacerSig(){ const c=$("sig"); sigCtx.save(); sigCtx.setTransform(1,0,0,1,0,0); sigCtx.clearRect(0,0,c.width,c.height); sigCtx.restore(); signe=false; }
+function effacerSig(){ const c=$("sig"); sigCtx.save(); sigCtx.setTransform(1,0,0,1,0,0); sigCtx.clearRect(0,0,c.width,c.height); sigCtx.restore(); signe=false; brouillonPlusTard(); }
 
 function message(t, ok){ const m=$("msg"); m.textContent=t; m.className = ok ? "ok" : "err"; }
 function fr(d){ const [y,m,j]=d.split("-"); return `${j}/${m}/${y}`; }
@@ -561,10 +600,12 @@ ${data.infos?`<p><b>Observations :</b><br>${esc(data.infos)}</p>`:""}
 
   const okZip = !nbPhotos || payload.zip_base64;
   if (await envoyer(payload)) {
+    clearTimeout(broT); broActif=false; BRO.del(); // bon envoyé : le brouillon n'est plus utile
     await envoyerCopie(payload);
     if (okZip) message("✓ Bon de réception envoyé ("+data.numero+")"+(nbPhotos?` avec ${nbPhotos} photo(s)`:"")+(data.mailclient?" – copie envoyée au client":""), true);
   } else {
     const garde = await mettreEnAttente(payload);
+    if (garde) { clearTimeout(broT); broActif=false; BRO.del(); } // le bon complet est gardé dans la file d'attente
     message(garde ? "Pas de réseau : le bon est gardé sur ce téléphone et partira automatiquement dès que le réseau revient. Ne videz pas le navigateur."
                   : "Envoi impossible et mémoire du téléphone pleine : téléchargez le PDF et le ZIP ci-dessous et envoyez-les par mail.");
   }
@@ -633,6 +674,7 @@ function nouveau(){
   const now=new Date(); $("date").value=dateLocale(now); $("hfin").value=now.toTimeString().slice(0,5);
   $("prestation").value=""; $("autreLib").value=""; choisirPrestation("");
   $("msg").className=""; $("after").style.display="none"; window.scrollTo(0,0);
+  clearTimeout(broT); BRO.del(); broActif=true;
 }
 </script>
 </body>
