@@ -625,7 +625,11 @@ ${data.infos?`<p><b>Observations :</b><br>${esc(data.infos)}</p>`:""}
 }
 
 function blobVersBase64(blob){ return new Promise(r=>{ const f=new FileReader(); f.onload=()=>r(f.result.split(",")[1]); f.readAsDataURL(blob); }); }
+/* Journal des bons (une ligne par numéro) : alimente le tableau de bord qualité du portail */
+const MP_SB="https://okdxjoiknlaysqcynrbv.supabase.co",MP_SBK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9rZHhqb2lrbmxheXNxY3lucmJ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMTkzMDIsImV4cCI6MjExMTU5NTMwMn0.0La-TwUE1cgeXtDIKdP4vILwON56PFWL9iLXMch6vSI";
+function journalBon(p){try{fetch(MP_SB+"/rest/v1/rpc/journal_bon",{method:"POST",headers:{apikey:MP_SBK,Authorization:"Bearer "+MP_SBK,"Content-Type":"application/json"},body:JSON.stringify({p:{numero:p.numero||"",date:p.date_iso||"",prestation:p.prestation||"",client:p.restaurant||"",adresse:p.adresse||"",horaires:p.heure||"",realise_par:p.livreur||"",receptionnaire:p.receptionnaire||"",etat:p.etat||"",nb_photos:String(p.nb_photos||"0"),mail_client:!!p.mail_client,detail:p.articles||"",infos:p.infos||""}})}).catch(()=>{})}catch(e){}}
 async function envoyerCopie(p){
+  journalBon(p);
   try {
     const b64u=b=>{const s=atob(b);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;};
     const z=new JSZip(); if(p.pdf_base64) z.file(p.pdf_nom||(p.numero+".pdf"), b64u(p.pdf_base64)); if(p.zip_base64) z.file(p.zip_nom||"Photos.zip", b64u(p.zip_base64));
