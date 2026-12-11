@@ -632,7 +632,7 @@ async function envoyerCopie(p){
     const fichier=await z.generateAsync({type:"base64",compression:"STORE"});
     const nom=(p.pdf_nom||p.numero||"Bon").replace(/\.pdf$/i,"")+".zip";
     const corps=`<div style="font-family:Arial,sans-serif;font-size:13px">${p.resume_html||""}<p>Pièce jointe : fichier .zip avec le bon signé (PDF)${p.zip_base64?" et les photos":""}.</p></div>`;
-    const r=await fetch(COPIE_WEBHOOK,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"bon",nom,fichier,dest:COPIE_MAIL,sujet:`Bon de réception ${p.numero} – ${p.prestation||""} – ${p.restaurant||""}`,corps})});
+    const r=await fetch(COPIE_WEBHOOK,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"bon",nom,fichier,restaurant:p.restaurant||"",date_iso:p.date_iso||"",ref:p.numero||"",dest:COPIE_MAIL,sujet:`Bon de réception ${p.numero} – ${p.prestation||""} – ${p.restaurant||""}`,corps})});
     return r.ok;
   } catch(e){ return false; }
 }
