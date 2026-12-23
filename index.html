@@ -82,8 +82,6 @@
     </div>
     <label for="livreur">Réalisé par</label>
     <input id="livreur" placeholder="Nom(s) de l'équipe MADY PROCLEAN">
-    <label for="mailclient">E-mail du client (facultatif)</label>
-    <input id="mailclient" type="email" inputmode="email" placeholder="Pour lui envoyer le rapport PDF">
   </div>
 
   <div class="card">
@@ -383,7 +381,7 @@ const BRO=(()=>{let p=null;const open=()=>p||(p=new Promise((res,rej)=>{try{cons
     put:v=>open().then(db=>new Promise(res=>{const t=db.transaction("d","readwrite");t.objectStore("d").put(v,"cur");t.oncomplete=()=>res(true);t.onerror=t.onabort=()=>res(false)})).catch(()=>false),
     del:()=>open().then(db=>new Promise(res=>{const t=db.transaction("d","readwrite");t.objectStore("d").delete("cur");t.oncomplete=()=>res(true);t.onerror=()=>res(false)})).catch(()=>false)}})();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-const CHAMPS_BRO=["dest","adr","autreLib","date","hdebut","hfin","livreur","mailclient","infos","recep"];
+const CHAMPS_BRO=["dest","adr","autreLib","date","hdebut","hfin","livreur","infos","recep"];
 let broT=null, broActif=false;
 function etatBrouillon(){ const v={}; CHAMPS_BRO.forEach(i=>v[i]=$(i).value); const e=document.querySelector('input[name=etat]:checked');
   return {ts:Date.now(), prestation, v, etat:e?e.value:"", articles:[...document.querySelectorAll(".art")].map(l=>({nom:l.querySelector(".nom").value, qte:l.querySelector(".qte").value})),
@@ -527,7 +525,7 @@ async function valider(){
     numero: numeroBon(),
     prestation, libelle: prestation==="Autre (préciser)" ? ($("autreLib").value.trim() ? "Autre – "+$("autreLib").value.trim() : "") : prestation, destinataire: nomClient($("dest").value.trim()), adresse: $("adr").value.trim(),
     date: $("date").value, hdebut: $("hdebut").value, hfin: $("hfin").value, livreur: $("livreur").value.trim(),
-    mailclient: $("mailclient").value.trim(),
+    mailclient: "", // champ e-mail client retiré du formulaire
     articles: lireArticles(), etat: document.querySelector('input[name=etat]:checked').value,
     infos: $("infos").value.trim(), receptionnaire: $("recep").value.trim(),
     signature: signe ? $("sig").toDataURL("image/png") : null, photosAvant, photosApres
@@ -678,7 +676,7 @@ function telecharger(){
 }
 
 function nouveau(){
-  ["dest","adr","infos","recep","mailclient","hdebut"].forEach(i=>$(i).value="");
+  ["dest","adr","infos","recep","hdebut"].forEach(i=>$(i).value="");
   $("articles").innerHTML=""; ajouterArticle(); photosAvant.length=0; photosApres.length=0;
   $("apercuAvant").innerHTML=""; $("apercuApres").innerHTML=""; $("infoAvant").textContent=""; $("infoApres").textContent=""; dernierZip=null; dernierZipNom=""; effacerSig();
   const now=new Date(); $("date").value=dateLocale(now); $("hfin").value=now.toTimeString().slice(0,5);
