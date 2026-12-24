@@ -1,6 +1,6 @@
 /* Fonctionnement hors ligne de l'application Bon réception : la page et ses outils sont gardés sur le téléphone.
    Les envois (POST) ne passent jamais par ce fichier. */
-const C='mp-livraison-v2';
+const C='mp-livraison-v3';
 const SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>Promise.all(SHELL.map(u=>c.add(u).catch(()=>{})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('mp-livraison-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});

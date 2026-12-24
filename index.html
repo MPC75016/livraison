@@ -73,6 +73,7 @@
     <label for="dest">Restaurant / site</label>
     <input id="dest" list="restos" placeholder="Choisir ou taper un client" autocomplete="off">
     <datalist id="restos"></datalist>
+    <div id="ajoutClient" class="small" hidden style="margin:-4px 0 10px"></div>
     <label for="adr">Adresse</label>
     <input id="adr" placeholder="Adresse d'intervention">
     <label for="date">Date</label><input id="date" type="date">
@@ -133,6 +134,37 @@
   <p class="small" style="text-align:center;margin:18px 0">MADY PROCLEAN – interventions@madyproclean.com</p>
 </main>
 
+<script>
+/* Clients ajoutés par l'équipe, partagés entre le Bon de réception, la Visite qualité et les Interventions.
+   Utilise la connexion du portail MADY PROCLEAN (même navigateur). */
+window.MPClients=(function(){
+  const SB='https://okdxjoiknlaysqcynrbv.supabase.co',K='sb_publishable_H19oquUASC_vLpJJHRex4g_YFd8pxX7',CACHE='mpcClientsPartages';
+  async function jeton(){
+    let s=null;try{s=JSON.parse(localStorage.getItem('mpcAuth')||'null')}catch(e){}
+    if(!s||!s.access_token)return null;
+    if(s.expires_at&&s.expires_at*1000<Date.now()+60000&&s.refresh_token){
+      try{const r=await fetch(SB+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:s.refresh_token})});
+        if(!r.ok)return null;const n=await r.json();if(!n.expires_at&&n.expires_in)n.expires_at=Math.floor(Date.now()/1000)+n.expires_in;
+        localStorage.setItem('mpcAuth',JSON.stringify(n));s=n}catch(e){return null}}
+    return s.access_token}
+  async function appel(action,data){
+    const t=await jeton();
+    if(!t){const e=new Error("Pour ajouter un client à la liste commune, connectez-vous d'abord au portail MADY PROCLEAN sur ce téléphone (dans le même navigateur), puis revenez ici.");e.code='connexion';throw e}
+    const r=await fetch(SB+'/functions/v1/clients',{method:'POST',headers:{Authorization:'Bearer '+t,apikey:K,'Content-Type':'application/json'},body:JSON.stringify(Object.assign({action},data||{}))});
+    const j=await r.json().catch(()=>({ok:false,erreur:'Réponse illisible du serveur'}));
+    if(!j.ok){const e=new Error(j.erreur||'Erreur');e.code=j.code;throw e}
+    return j}
+  function enCache(){try{return JSON.parse(localStorage.getItem(CACHE)||'[]')}catch(e){return[]}}
+  async function liste(){ // la copie locale d'abord (hors ligne), puis la liste à jour
+    try{const j=await appel('liste');localStorage.setItem(CACHE,JSON.stringify(j.clients||[]));return j.clients||[]}catch(e){return enCache()}}
+  async function ajouter(nom,adresse,source){
+    const j=await appel('ajouter',{nom,adresse,source});
+    const l=enCache().filter(c=>c.nom.toLowerCase()!==j.client.nom.toLowerCase());l.push(j.client);
+    try{localStorage.setItem(CACHE,JSON.stringify(l))}catch(e){}
+    return j}
+  return{liste,ajouter,enCache}
+})();
+</script>
 <script>
 /* ====== RÉGLAGES ====== */
 // Clients proposés (nom : adresse). Ajoutez / modifiez librement.
@@ -299,6 +331,25 @@ let sigCtx, dessin=false, signe=false, prestation = "";
   const dl = $("restos");
   Object.keys(RESTAURANTS).forEach(n => { const o=document.createElement("option"); o.value=n; dl.appendChild(o); });
   $("dest").addEventListener("input", e => { const k = Object.keys(RESTAURANTS).find(n => n.toLowerCase() === e.target.value.trim().toLowerCase()); if (k && RESTAURANTS[k]) $("adr").value = RESTAURANTS[k]; });
+  // clients ajoutés par l'équipe (liste commune avec la Visite qualité et les Interventions)
+  const escA = v => String(v||"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const ajZ = $("ajoutClient");
+  const connu = v => Object.keys(RESTAURANTS).some(n => n.toLowerCase() === v.toLowerCase());
+  const ajoutOpt = c => { if (!c || !c.nom || connu(c.nom)) return; RESTAURANTS[c.nom] = c.adresse || ""; const o=document.createElement("option"); o.value=c.nom; dl.appendChild(o); };
+  MPClients.enCache().forEach(ajoutOpt); MPClients.liste().then(l => l.forEach(ajoutOpt));
+  async function ajouterClient(){
+    const nom = $("dest").value.trim(), adr = $("adr").value.trim(), b = $("btnAjClient");
+    if (!adr && !confirm("Ajouter ce client sans adresse ? Vous pouvez d'abord remplir le champ Adresse.")) return;
+    b.disabled = true; b.textContent = "Ajout en cours…";
+    try { const j = await MPClients.ajouter(nom, adr, "bon de réception"); ajoutOpt(j.client);
+      ajZ.innerHTML = "✓ « " + escA(j.client.nom) + " » est ajouté à la liste des clients" + (j.notion_erreur ? " (pas encore dans Notion : " + escA(j.notion_erreur) + ")" : "");
+      setTimeout(() => { ajZ.hidden = true; }, 5000); }
+    catch(e){ ajZ.innerHTML = escA(e.message); }
+  }
+  const majAjout = () => { const v = $("dest").value.trim();
+    if (v.length >= 3 && !connu(v)) { ajZ.hidden = false; ajZ.innerHTML = 'Client absent de la liste ? <button type="button" class="chip" id="btnAjClient">+ Ajouter « ' + escA(v) + ' » à la liste</button>'; $("btnAjClient").onclick = ajouterClient; }
+    else ajZ.hidden = true; };
+  $("dest").addEventListener("input", majAjout);
   const sel = $("prestation");
   Object.keys(PRESTATIONS).sort((x,y)=> x.startsWith("Autre") ? 1 : y.startsWith("Autre") ? -1 : x.localeCompare(y,"fr")).forEach(p => { const o=document.createElement("option"); o.value=p; o.textContent=p; sel.appendChild(o); });
   sel.addEventListener("change", () => choisirPrestation(sel.value));
