@@ -312,7 +312,7 @@ const PRESTATIONS = {
 };
 const GENERIQUE = {titre:"Détail de la prestation", col:"Détail", qcol:"Quantité / détail", ph:"Choisissez d'abord la prestation", qph:"", rapides:[]};
 // Webhook Make : envoie le bon par mail (PDF joint), dans Notion (LIVRAISON TRANSPORT) et sur OneDrive
-const MAKE_WEBHOOK = "https://hook.eu1.make.com/hecbpej4t1ij7ndq37y9a25pmu51clcs";
+const MAKE_WEBHOOK = "https://okdxjoiknlaysqcynrbv.supabase.co/functions/v1/relais-make?cible=bon"; // passe par la fonction serveur, qui vérifie puis transmet à Make
 const COPIE_WEBHOOK = "https://hook.eu1.make.com/z32hicpfve7jstxfdnhocrc7angpd33u"; // copie du bon par mail (compte contact)
 const COPIE_MAIL = "suivi.controle.qualite@madyproclean.com";
 const NOTION_DB = "4226f5311d5381029af8d171f3556bd0";
